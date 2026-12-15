@@ -531,6 +531,30 @@ impl super::Adapter {
         } else {
             naga::back::hlsl::ShaderModel::V5_1
         };
+        let pipeline_cache_validation_key = {
+            let mut shader_cache = Direct3D12::D3D12_FEATURE_DATA_SHADER_CACHE::default();
+            let hr = unsafe {
+                device.CheckFeatureSupport(
+                    Direct3D12::D3D12_FEATURE_SHADER_CACHE,
+                    <*mut _>::cast(&mut shader_cache),
+                    size_of_val(&shader_cache) as u32,
+                )
+            };
+            let supported = hr.is_ok()
+                && shader_cache
+                    .SupportFlags
+                    .contains(Direct3D12::D3D12_SHADER_CACHE_SUPPORT_LIBRARY)
+                && device.cast::<Direct3D12::ID3D12Device1>().is_ok();
+            supported.then(|| {
+                let [a, b, c, d] = driver_version.unwrap_or([0; 4]);
+                let mut key = [0u8; 16];
+                key[..8].copy_from_slice(b"d3d12plb");
+                for (i, part) in [a, b, c, d].into_iter().enumerate() {
+                    key[8 + 2 * i..10 + 2 * i].copy_from_slice(&part.to_be_bytes());
+                }
+                key
+            })
+        };
         let private_caps = super::PrivateCapabilities {
             instance_flags,
             workarounds,
@@ -550,6 +574,7 @@ impl super::Adapter {
             shader_model,
             max_sampler_descriptor_heap_size,
             unrestricted_buffer_texture_copy_pitch_supported,
+            pipeline_cache_validation_key,
         };
 
         // these should always be available on d3d12
@@ -586,6 +611,10 @@ impl super::Adapter {
         features.set(
             wgt::Features::UNRESTRICTED_BYTES_PER_ROW,
             unrestricted_buffer_texture_copy_pitch_supported,
+        );
+        features.set(
+            wgt::Features::PIPELINE_CACHE,
+            private_caps.pipeline_cache_validation_key.is_some(),
         );
 
         //TODO: in order to expose this, we need to run a compute shader

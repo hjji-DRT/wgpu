@@ -223,7 +223,7 @@ impl PipelineCacheHeader {
 
 fn adapter_key(adapter: &AdapterInfo) -> Result<[u8; 15], PipelineCacheValidationError> {
     match adapter.backend {
-        wgt::Backend::Vulkan => {
+        wgt::Backend::Vulkan | wgt::Backend::Dx12 => {
             // If these change size, the header format needs to change
             // We set the type explicitly so this won't compile in that case
             let v: [u8; 4] = adapter.vendor.to_be_bytes();
@@ -539,5 +539,40 @@ mod tests {
         let cache = cache.into_iter().flatten().collect::<Vec<u8>>();
         let validation_result = super::validate_pipeline_cache(&cache, &ADAPTER, VALIDATION_KEY);
         assert_eq!(validation_result, Err(E::Corrupted));
+    }
+
+    #[test]
+    fn dx12_header() {
+        let adapter = AdapterInfo {
+            backend: wgt::Backend::Dx12,
+            ..ADAPTER
+        };
+        let mut header = [0; HEADER_LENGTH];
+        super::add_cache_header(&mut header, &[], &adapter, VALIDATION_KEY);
+        assert_eq!(header[16], wgt::Backend::Dx12 as u8);
+        assert_eq!(
+            super::validate_pipeline_cache(&header, &adapter, VALIDATION_KEY),
+            Ok(&[][..])
+        );
+        // Data from another backend or for another validation key is not used.
+        assert_eq!(
+            super::validate_pipeline_cache(&header, &ADAPTER, VALIDATION_KEY),
+            Err(E::DeviceMismatch)
+        );
+        assert_eq!(
+            super::validate_pipeline_cache(&header, &adapter, [0; 16]),
+            Err(E::Outdated)
+        );
+    }
+    #[test]
+    fn unsupported_backend() {
+        let adapter = AdapterInfo {
+            backend: wgt::Backend::Metal,
+            ..ADAPTER
+        };
+        assert_eq!(
+            super::validate_pipeline_cache(&[], &adapter, VALIDATION_KEY),
+            Err(E::Unsupported)
+        );
     }
 }

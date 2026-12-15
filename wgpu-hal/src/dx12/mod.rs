@@ -83,6 +83,7 @@ mod conv;
 mod descriptor;
 mod device;
 mod instance;
+mod pipeline_cache;
 mod pipeline_desc;
 mod sampler;
 mod shader_compilation;
@@ -366,6 +367,8 @@ struct PrivateCapabilities {
     shader_model: naga::back::hlsl::ShaderModel,
     max_sampler_descriptor_heap_size: u32,
     unrestricted_buffer_texture_copy_pitch_supported: bool,
+    /// `Some` if pipeline libraries are supported.
+    pipeline_cache_validation_key: Option<[u8; 16]>,
 }
 
 impl PrivateCapabilities {
@@ -650,6 +653,7 @@ impl PassState {
             resolves: ArrayVec::new(),
             layout: PipelineLayoutShared {
                 signature: None,
+                signature_hash: 0,
                 total_root_elements: 0,
                 special_constants: None,
                 immediates_info: None,
@@ -993,6 +997,8 @@ struct DynamicStorageBufferOffsets {
 #[derive(Debug, Clone)]
 struct PipelineLayoutShared {
     signature: Option<Direct3D12::ID3D12RootSignature>,
+    /// Hash of the serialized root signature, for pipeline cache names.
+    signature_hash: u128,
     total_root_elements: RootIndex,
     special_constants: Option<PipelineLayoutSpecialConstants>,
     immediates_info: Option<ImmediatesInfo>,
@@ -1064,6 +1070,10 @@ impl From<&[u8]> for CompiledShader {
 }
 
 impl CompiledShader {
+    fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+
     fn create_native_shader(&self) -> Direct3D12::D3D12_SHADER_BYTECODE {
         Direct3D12::D3D12_SHADER_BYTECODE {
             pShaderBytecode: self.0.as_ptr().cast(),
@@ -1105,10 +1115,7 @@ pub struct RayTracingPipeline {}
 
 impl crate::DynRayTracingPipeline for RayTracingPipeline {}
 
-#[derive(Debug)]
-pub struct PipelineCache;
-
-impl crate::DynPipelineCache for PipelineCache {}
+pub use pipeline_cache::PipelineCache;
 
 #[derive(Debug)]
 pub struct AccelerationStructure {
