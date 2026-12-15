@@ -2379,10 +2379,10 @@ impl crate::Device for super::Device {
             Some(raw) => raw,
             None => {
                 profiling::scope!("ID3D12Device::CreateComputePipelineState");
-                let raw = unsafe { self.raw.CreateComputePipelineState(&pipeline_desc) }
-                    .map_err(|err| {
-                        crate::PipelineError::Linkage(wgt::ShaderStages::COMPUTE, err.to_string())
-                    })?;
+                let result = unsafe { self.raw.CreateComputePipelineState(&pipeline_desc) };
+                let raw = result.map_err(|err| {
+                    crate::PipelineError::Linkage(wgt::ShaderStages::COMPUTE, err.to_string())
+                })?;
                 if let Some((library, name)) = &cache {
                     library.store(name, &raw);
                 }

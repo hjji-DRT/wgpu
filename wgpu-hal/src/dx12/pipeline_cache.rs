@@ -354,7 +354,10 @@ mod tests {
 
     #[test]
     fn fnv1a_128_reference_values() {
-        assert_eq!(NameHasher::new().finish(), 0x6c62272e07bb014262b821756295c58d);
+        assert_eq!(
+            NameHasher::new().finish(),
+            0x6c62272e07bb014262b821756295c58d
+        );
         let mut h = NameHasher::new();
         h.write(b"a");
         assert_eq!(h.finish(), 0xd228cb696f1a8caf78912b704e4a8964);
